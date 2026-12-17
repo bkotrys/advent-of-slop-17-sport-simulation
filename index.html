@@ -1,22 +1,121 @@
 <!doctype html>
-<html lang="en">
+<html lang="pl">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#061529" />
+    <title>Skoki narciarskie 3D – Wielka Krokiew w Zakopanem</title>
+    <meta name="description" content="Skocz na Wielkiej Krokwi. Wybierz pogodę i belkę, złap wiatr pod narty, wyląduj telemarkiem i obejrzyj powtórkę w 3D." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Skoki narciarskie 3D – Zakopane HS140" />
+    <meta property="og:description" content="Złap wiatr pod narty i pobij swój rekord na Wielkiej Krokwi." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./peak.svg" />
+    <link rel="preload" as="image" href="./src/cover.webp" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="17" name="Sport simulation"></advent-badge>
-    <main id="app"></main>
+    <main id="app">
+      <canvas id="world" aria-label="Skocznia w Zakopanem"></canvas>
+      <section id="home">
+        <canvas id="flakes" aria-hidden="true"></canvas>
+        <div class="brand"><svg viewBox="0 0 74 40" aria-hidden="true"><path fill="white" d="M0 37 31 2 45 21 55 10 74 37 55 19 39 37 43 26 31 12 20 30 31 23 25 37 17 37 20 32 10 37Z"/><path fill="#ff143d" d="M31 37 54 25 44 37Z"/></svg>Zakopane<i class="flag"></i></div>
+        <div class="hero">
+          <div class="eyebrow"><em></em> Wielka Krokiew <span> / </span> K125 <span> / </span> HS140</div>
+          <h1>Skoki<i></i><br/>narciarskie</h1>
+          <div class="actions">
+            <button id="play" class="primary"><i data-lucide="play"></i> Rozpocznij skok</button>
+            <button id="how" class="secondary"><i data-lucide="gamepad-2"></i> Jak grać</button>
+          </div>
+        </div>
+        <div class="footer">
+          <button id="conditions">
+            <span class="reading"><span id="weatherIcon"></span><span><small id="weatherName">Zmierzch</small><b id="temp"></b></span></span>
+            <span class="reading"><i data-lucide="wind"></i><span><small id="windTitle"></small><b id="wind"></b></span></span>
+            <span class="reading"><i data-lucide="layers-2"></i><span><small>Belka</small><b id="gate"></b></span></span>
+            <span class="edit"><i data-lucide="sliders-horizontal"></i> <span>Warunki</span></span>
+          </button>
+          <div class="reading best"><i data-lucide="trophy"></i><span><small>Rekord osobisty</small><b id="best"></b></span></div>
+        </div>
+      </section>
+      <section id="game" hidden>
+        <div class="scorebug">
+          <div id="state"></div>
+          <div id="stats"><strong id="metric"></strong><small id="unit"></small></div>
+          <div class="info"><i data-lucide="wind"></i> <span id="gust"></span></div>
+          <div id="airData" hidden></div>
+        </div>
+        <div id="feedback"></div>
+        <div id="guide">
+          <div id="tip"></div>
+          <div id="meter"><div id="zone"></div><div id="needle"></div></div>
+          <div class="steer">
+            <button id="left" class="secondary"><i data-lucide="arrow-left"></i><span>Odchyl</span></button>
+            <button id="act" class="primary"><span id="command"></span><kbd>Spacja</kbd></button>
+            <button id="right" class="secondary"><span>Pochyl</span><i data-lucide="arrow-right"></i></button>
+          </div>
+        </div>
+        <button id="skip" class="secondary" hidden><i data-lucide="skip-forward"></i> Zakończ powtórkę</button>
+      </section>
+      <nav id="controls" aria-label="Opcje gry">
+        <button id="camera" aria-label="Zmień kamerę (C)" title="Zmień kamerę (C)" hidden><i data-lucide="video"></i></button>
+        <button id="audio" aria-label="Wycisz (M)" title="Wycisz (M)"><i data-lucide="volume-2"></i></button>
+        <button id="full" aria-label="Pełny ekran" title="Pełny ekran"><i data-lucide="maximize"></i></button>
+        <button id="pause" aria-label="Pauza (Esc)" title="Pauza (Esc)" hidden><i data-lucide="pause"></i></button>
+      </nav>
+      <dialog id="settings">
+        <div class="caption">Wielka Krokiew</div>
+        <h2>Warunki skoku</h2>
+        <div id="choices"></div>
+        <label for="windRange">Wiatr <output id="windOut"></output></label>
+        <input type="range" min="-3" max="3" step="0.1" id="windRange">
+        <div class="hints"><span>W plecy</span><span>Pod narty</span></div>
+        <label for="gateRange">Belka startowa <output id="gateOut"></output></label>
+        <input type="range" min="8" max="16" step="1" id="gateRange">
+        <div class="hints"><span>Niżej · wolniej</span><span>Wyżej · szybciej</span></div>
+        <label class="assist"><input type="checkbox" id="assist" checked> Spowolnienie przy wybiciu i lądowaniu</label>
+        <p>Bez spowolnienia cały skok przebiega w czasie rzeczywistym. Wiatr i numer belki wpływają na punktację.</p>
+        <button class="primary" id="save">Zastosuj</button>
+        <button class="close" aria-label="Anuluj"><i data-lucide="x"></i></button>
+      </dialog>
+      <dialog id="manual">
+        <div class="caption">Trening</div>
+        <h2>Jak grać</h2>
+        <ol>
+          <li><b>Wybij się <kbd>Spacja</kbd></b>Najazd rusza sam. Gdy wskaźnik wejdzie w zielone pole, naciśnij spację lub dotknij przycisku „Wybicie”.</li>
+          <li><b>Utrzymaj pozycję <kbd>←</kbd> <kbd>→</kbd></b>Trzymaj wskaźnik pośrodku. Krótko naciskaj strzałki lub przyciski na ekranie. W lewo odchylasz się, w prawo pochylasz.</li>
+          <li><b>Wyląduj <kbd>Spacja</kbd></b>Tuż nad śniegiem ponownie traf w zielone pole. Naciśnij spację lub „Telemark”, aby wysunąć jedną nartę.</li>
+        </ol>
+        <p><kbd>C</kbd> Kamera &nbsp; <kbd>R</kbd> Od nowa &nbsp; <kbd>Esc</kbd> Pauza</p>
+        <button class="primary" id="practice"><i data-lucide="play"></i> Rozpocznij skok</button>
+        <button class="close" aria-label="Zamknij"><i data-lucide="x"></i></button>
+      </dialog>
+      <dialog id="intermission">
+        <div class="caption">Zakopane &nbsp; / &nbsp; HS140</div>
+        <h2>Pauza</h2>
+        <button class="primary" id="resume"><i data-lucide="play"></i> Wznów</button>
+        <button class="secondary" id="restart"><i data-lucide="rotate-ccw"></i> Nowy skok</button>
+        <button class="secondary back"><i data-lucide="house"></i> Menu główne</button>
+      </dialog>
+      <dialog id="results">
+        <div class="caption" id="personal">Wynik skoku</div>
+        <div class="headline"><h2 id="length"></h2><strong id="total"></strong></div>
+        <div id="marks"></div>
+        <div id="timing"></div>
+        <div id="judges" aria-label="Noty sędziowskie"></div>
+        <div id="points"></div>
+        <p id="advice"></p>
+        <button class="primary" id="again"><i data-lucide="rotate-ccw"></i> Jeszcze raz</button>
+        <div class="actions">
+          <button id="replay" class="secondary"><i data-lucide="clapperboard"></i> Powtórka</button>
+          <button class="secondary back"><i data-lucide="house"></i> Menu</button>
+        </div>
+      </dialog>
+      <dialog id="unavailable"><h2>Brak obrazu 3D</h2><p>Do gry potrzebna jest obsługa WebGL 2. Włącz przyspieszenie sprzętowe w przeglądarce i odśwież stronę.</p><button class="close" aria-label="Zamknij"><i data-lucide="x"></i></button></dialog>
+    </main>
   </body>
 </html>
