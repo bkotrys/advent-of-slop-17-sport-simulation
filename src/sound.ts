@@ -55,11 +55,12 @@ export class StadiumAudio {
   update(f: Frame) {
     if (!this.ctx || !this.output) return;
     const t = this.ctx.currentTime,
-      air = f.phase === 'flight',
-      roll = f.phase === 'outrun',
+      air = f.phase === 'flight' || (f.phase === 'stumble' && f.height > 0),
+      roll = f.phase === 'outrun' || (f.phase === 'stumble' && !air),
       run = f.phase === 'inrun';
-    if (f.phase !== this.phase) {
-      this.phase = f.phase;
+    const phase = f.phase === 'stumble' ? (air ? 'hop' : 'crash') : f.phase;
+    if (phase !== this.phase) {
+      this.phase = phase;
       if (f.phase === 'gate') this.tone(740, 0.19, 0.075);
       if (run) this.tone(1100, 0.29, 0.094);
       if (roll || air) {
@@ -81,7 +82,7 @@ export class StadiumAudio {
     const speed = f.speed / 33;
     const gain = [
       0.15 + speed * 0.49 + Math.abs(f.head) * 0.038,
-      (run ? 0.41 : roll ? 0.34 : 0) * speed,
+      (run ? 0.41 : roll ? (f.landing === 'Upadek' ? 0.78 : 0.34) : 0) * speed,
       crowd,
       crowd * 0.36,
     ];

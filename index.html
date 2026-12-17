@@ -51,11 +51,15 @@
         </div>
         <div id="feedback"></div>
         <div id="guide">
+          <div id="balance" hidden>
+            <div class="balance-heading"><span>Odchyl</span><strong id="correction"></strong><span>Pochyl</span></div>
+            <div class="scale"><div class="center"></div><i id="lean"></i></div>
+          </div>
           <div id="tip"></div>
           <div id="meter"><div id="zone"></div><div id="needle"></div></div>
           <div class="steer">
             <button id="left" class="secondary"><i data-lucide="arrow-left"></i><span>Odchyl</span></button>
-            <button id="act" class="primary"><span id="command"></span><kbd>Spacja</kbd></button>
+            <button id="act" class="primary"><span id="command"></span><kbd>Lewy klik</kbd></button>
             <button id="right" class="secondary"><span>Pochyl</span><i data-lucide="arrow-right"></i></button>
           </div>
         </div>
@@ -86,10 +90,11 @@
         <div class="caption">Trening</div>
         <h2>Jak grać</h2>
         <ol>
-          <li><b>Wybij się <kbd>Spacja</kbd></b>Najazd rusza sam. Gdy wskaźnik wejdzie w zielone pole, naciśnij spację lub dotknij przycisku „Wybicie”.</li>
-          <li><b>Utrzymaj pozycję <kbd>←</kbd> <kbd>→</kbd></b>Trzymaj wskaźnik pośrodku. Krótko naciskaj strzałki lub przyciski na ekranie. W lewo odchylasz się, w prawo pochylasz.</li>
-          <li><b>Wyląduj <kbd>Spacja</kbd></b>Tuż nad śniegiem ponownie traf w zielone pole. Naciśnij spację lub „Telemark”, aby wysunąć jedną nartę.</li>
+          <li><b>Wybij się <kbd>Lewy klik</kbd></b>Najazd rusza sam. Kliknij na widoku skoczni, gdy wskaźnik wejdzie w zielone pole. Wybicie przed progiem kończy się upadkiem.</li>
+          <li><b>Utrzymaj pozycję <kbd>Mysz ↔</kbd></b>Poruszaj myszą bez wciskania przycisku. W lewo odchylasz się, w prawo pochylasz. Koryguj pozycję tak, by utrzymać znacznik pośrodku.</li>
+          <li><b>Wyląduj <kbd>Lewy klik</kbd></b>Gdy pojawi się pasek telemarku, utrzymuj równowagę i kliknij ponownie w zielonym polu.</li>
         </ol>
+        <p>Możesz też użyć spacji i strzałek lub przycisków dotykowych.</p>
         <p><kbd>C</kbd> Kamera &nbsp; <kbd>R</kbd> Od nowa &nbsp; <kbd>Esc</kbd> Pauza</p>
         <button class="primary" id="practice"><i data-lucide="play"></i> Rozpocznij skok</button>
         <button class="close" aria-label="Zamknij"><i data-lucide="x"></i></button>

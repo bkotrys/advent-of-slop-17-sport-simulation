@@ -220,7 +220,7 @@ export class World {
   }
   private tracks(f: Frame) {
     for (const { mesh, side } of this.grooves) {
-      mesh.visible = f.roll > 0.01;
+      mesh.visible = f.roll > 0.01 && f.height === 0 && f.s > 0;
       if (!mesh.visible) continue;
       const pos = mesh.geometry.getAttribute('position');
       for (let i = 0; i <= 40; i++) {
@@ -249,8 +249,8 @@ export class World {
     }
     attr.needsUpdate = true;
     const trail = this.spray.geometry.getAttribute('position');
-    const spraying = f.phase === 'outrun' || f.phase === 'finish';
-    this.spray.visible = f.speed > 3 && f.phase !== 'flight';
+    const spraying = f.roll > 0;
+    this.spray.visible = f.speed > 3 && f.height === 0;
     if (this.spray.visible) {
       this.spray.position.set(f.x, f.y, f.z);
       this.spray.rotation.z = f.angle;
@@ -289,6 +289,7 @@ export class World {
     const shake =
       (Math.sin(f.time * 72) * 0.006 + Math.sin(f.time * 113) * 0.004) * speed * (1 - fly) +
       (f.roll > 0 ? Math.sin(f.roll * 24) * Math.exp(-f.roll * 7) * 0.2 : 0);
+    const crash = smooth(f.stumble / 0.56);
     const target = new V(f.x, f.y, f.z);
     const axis = new V(0, 0, 1);
     const local = (x: number, y: number, z: number) => new V(x, y, z).applyAxisAngle(axis, pitch).add(target);
@@ -304,16 +305,28 @@ export class World {
       aim = local(0.78, 0.45, 0.04);
       cam.fov = 41 - fly * 7 + portrait * 10;
     }
+    if (crash > 0) {
+      eye.lerp(
+        local(
+          view === 1 ? -0.82 : -2.96,
+          (view === 1 ? 3.2 : 2.25) + shake,
+          view === 1 ? 3.95 + portrait : 2.14 - 0.52 * portrait,
+        ),
+        crash,
+      );
+      aim.lerp(local(-0.5, 0.51, 0), crash);
+    }
     if (view === 2) {
       eye = local(0.42 + fly * 0.39, 0.95 + shake + 0.55 * atGate + 0.52 * end, 0);
       aim = local(9, -0.35 + fly * 0.12, 0);
+      if (crash > 0) eye.lerp(local(-0.81, 0.46 + shake, 0.25), smooth(f.roll / 0.42));
       cam.fov = 79 + speed * 6;
     }
     this.athlete.firstPerson(view === 2);
     cam.position.copy(eye);
     cam.up.set(0, 1, 0);
     cam.lookAt(aim);
-    cam.rotateZ(f.side * 0.014 * fly);
+    cam.rotateZ(f.side * 0.014 * fly + crash * (view === 2 ? 0.71 : 0.055) * smooth(f.roll / 0.35));
     cam.updateProjectionMatrix();
     this.dome.position.copy(eye);
     this.tracks(f);

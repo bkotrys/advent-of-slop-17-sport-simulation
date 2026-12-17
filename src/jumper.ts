@@ -223,45 +223,67 @@ export class Jumper {
     for (const a of this.sides) a.base.visible = true;
   }
   pose(f: Frame) {
-    const roll = f.phase === 'outrun' || f.phase === 'finish';
+    const failed = f.stumble > 0;
+    const scramble = failed ? smooth((f.stumble - 0.08) / 0.31) : 0;
+    const roll = f.phase === 'outrun' || f.phase === 'finish' || (failed && f.roll > 0);
     const on = f.phase === 'gate' ? smooth((f.time - 1.26) / 0.39) : 1;
-    const land = roll
-      ? mix(Math.max(0.86, f.approach), 1, smooth(f.roll / 0.15))
-      : Math.max(f.approach, 0.86 * smooth((0.31 - f.estimated) / 0.31));
+    const land = failed
+      ? 0
+      : roll
+        ? mix(Math.max(0.86, f.approach), 1, smooth(f.roll / 0.15))
+        : Math.max(f.approach, 0.86 * smooth((0.31 - f.estimated) / 0.31));
     const fly = smooth(f.flight / 0.79) * (1 - land);
     const launch = smooth(f.launch) * (1 - land);
     const air = f.phase === 'flight' ? smooth(f.flight / 0.41) : roll ? 1 - smooth(f.roll / 0.16) : 0;
-    const recover = roll ? smooth((f.roll - 0.65) / 1.44) : 0;
+    const recover = roll && !failed ? smooth((f.roll - 0.65) / 1.44) : 0;
     const dip = roll ? Math.sin(clamp(f.roll / 0.63) * Math.PI) : 0;
     const fall = roll && f.landing === 'Upadek' ? smooth(f.roll / 0.43) : 0;
     const support = roll && f.landing === 'Podparcie' ? Math.sin(clamp(f.roll / 1.26) * Math.PI) : 0;
     const split = land * (!roll || f.landing === 'Telemark' ? 1 : 1 - smooth(f.roll / 0.16)) * (1 - recover);
     const bend = 0.018 * Math.sin(f.time * 4.4);
+    const wobble = smooth((Math.abs(f.error) - 0.22) / 0.6) * fly;
     const pressure = f.phase === 'inrun' ? Math.sin(clamp((-f.s - 6.5) / 45) * Math.PI) : 0;
     this.root.position.set(f.x, f.y + 0.006, f.z);
     this.root.rotation.z = f.angle;
     const kneeAngle =
-      mix(82, 52, on) - pressure * 3 - 12 * launch - 14 * fly + land * (19 - 19 * dip + 9 * recover);
+      mix(82, 52, on) -
+      pressure * 3 -
+      12 * launch -
+      14 * fly +
+      land * (19 - 19 * dip + 9 * recover) +
+      scramble * (33 - 31 * dip);
     const thighAngle =
-      mix(165, 160, on) + pressure * 2.1 - 85 * launch - 48 * fly + land * (-42 + 32 * dip - 16 * recover);
+      mix(165, 160, on) +
+      pressure * 2.1 -
+      85 * launch -
+      48 * fly +
+      land * (-42 + 32 * dip - 16 * recover) +
+      scramble * (36 + 34 * dip);
     const torsoAngle =
       mix(83, 18, on) -
       pressure * 3.1 +
       22 * launch -
       fly * (24 + f.trim * 14) +
       land * (50 - 27 * dip + 16 * recover - 46 * support) -
-      fall * 56;
+      fall * 56 +
+      scramble * (47 + 132 * fall);
     const hip = new V(
       0.45 * Math.cos(kneeAngle * rad) + 0.45 * Math.cos(thighAngle * rad),
       0.156 + 0.45 * Math.sin(kneeAngle * rad) + 0.45 * Math.sin(thighAngle * rad) - split * 0.043,
       0,
     );
-    hip.lerp(new V(-0.57, 0.14, 0.21), fall);
+    hip.lerp(
+      failed
+        ? new V(-0.68, 0.17 + 0.075 * Math.abs(Math.sin(f.roll * 16)) * Math.exp(-f.roll * 2), 0.12)
+        : new V(-0.57, 0.14, 0.21),
+      fall,
+    );
     this.trunk.position.copy(hip);
     this.trunk.rotation.set(
       air * (f.side * 0.053 + bend) +
+        wobble * 0.13 * Math.sin(f.time * 8) +
         0.021 * Math.sin(f.time * 5.1) * (1 - land) +
-        fall * 0.98 +
+        (failed ? 0.3 * scramble + 0.12 * Math.sin(f.stumble * 8) * (1 - fall) : fall * 0.98) +
         support * 0.36,
       0,
       (torsoAngle - 90) * rad,
@@ -273,11 +295,17 @@ export class Jumper {
     for (const a of this.sides) {
       const s = a.s,
         swing = split * s * 0.19;
-      a.base.position.set(swing, 0, s * (0.155 + 0.191 * fly + 0.031 * land + fall * 0.15));
-      a.base.rotation.set(0.09 * fly * s, -s * (fly * 0.324 + 0.025 * land + fall * 0.31), 0);
+      const kick = scramble * (1 - fall);
+      const slide = failed ? s * (scramble * 0.085 + fall * 0.092) : 0;
+      a.base.position.set(swing + slide, 0, s * (0.155 + 0.191 * fly + 0.031 * land + fall * 0.15));
+      a.base.rotation.set(
+        0.09 * fly * s + kick * s * 0.16,
+        failed ? -s * 0.114 * scramble + 0.061 * fall : -s * (fly * 0.324 + 0.025 * land + fall * 0.31),
+        kick * Math.min(0.135, f.height * 0.45) * (1 + s * 0.4),
+      );
       a.boot.rotation.z = -0.31 * fly - 0.25 * Math.max(0, -s) * split;
       const ankle = new V(
-        -0.015 + swing,
+        -0.015 + swing + slide,
         0.157 + 0.047 * fly + 0.038 * split * Math.max(0, -s),
         a.base.position.z,
       );
@@ -294,10 +322,12 @@ export class Jumper {
       const spread = land * (1 - recover * 0.82) * (1 - fall * 0.55);
       const armDir = new V(-1, -0.055, s * 0.117).lerp(new V(-0.93, -0.19, s * 0.245), fly);
       armDir.lerp(new V(-0.77, -0.77, s * 0.12), 1 - on);
+      armDir.lerp(new V(-0.56, 0.19 * Math.sin(f.time * 9 + s), s * 0.77), wobble);
       armDir.lerp(new V(0.14 + s * 0.28, -0.04 + s * 0.09 + Math.sin(f.time * 3) * 0.07, s), spread);
       armDir.lerp(new V(-0.3, -1, s * 0.31), recover * (1 - fall));
       if (s === 1) armDir.lerp(new V(0.3, -1, 0.21), support);
-      armDir.lerp(new V(-0.88, -0.08, s * 0.22), fall);
+      armDir.lerp(new V(0.18 + s * 0.43, 0.5 + 0.51 * Math.sin(f.stumble * 10 + s), s * 0.8), scramble);
+      armDir.lerp(failed ? new V(0.83, -0.25, s * 0.44) : new V(-0.88, -0.08, s * 0.22), fall);
       const elbow = shoulder.clone().addScaledVector(armDir.normalize(), 0.295);
       armDir.y -= 0.135 * (1 - fly);
       armDir.x += 0.12 * land;

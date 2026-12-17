@@ -356,7 +356,8 @@ export class Venue {
           add(this.boxes, metal, p.x + 2.6, p.y - 4, side * 1.16, 7.3, 0.19, 0.17, -0.76);
           add(this.boxes, metal, p.x, p.y - 6, 0, 0.23, 0.26, 2.7);
         }
-        if (s % 18 === 0 && s > -86) this.flag(p.x, p.y, side * 1.55, 3.3);
+        // Keep the side used by the tracking camera clear of poles.
+        if (side < 0 && s % 18 === 0 && s > -86) this.flag(p.x, p.y, side * 1.55, 3.3);
       }
     }
     this.along(track(-0.13), 0xfc2250, -0.013, 0, 0.255, 0.023, 2.88);

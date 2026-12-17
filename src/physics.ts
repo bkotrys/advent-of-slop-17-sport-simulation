@@ -83,7 +83,11 @@ export function windAt(opts: Conditions, t: number, s: number) {
     side: w.cross * (Math.cos(1.6 * f) + 0.36 * Math.sin(2.35 * f)),
   };
 }
-export type Phase = 'gate' | 'inrun' | 'flight' | 'outrun' | 'finish';
+export type Phase = 'gate' | 'inrun' | 'stumble' | 'flight' | 'outrun' | 'finish';
+export interface EarlyJump {
+  distanceToLip: number;
+  speed: number;
+}
 export type Landing = 'Telemark' | 'Równolegle' | 'Podparcie' | 'Upadek';
 export interface Result {
   meters: number;
@@ -114,6 +118,7 @@ export interface Frame extends Point {
   error: number;
   height: number;
   launch: number;
+  stumble: number;
   flight: number;
   approach: number;
   landing: Landing;
@@ -127,13 +132,16 @@ export class Jump {
   readonly opts: Conditions;
   frame: Frame;
   result: Result | null = null;
+  early: EarlyJump | null = null;
   private density: number;
   private vx = 0;
   private vy = 0;
   private vz = 0;
   private timed: number | null = null;
   private placed: number | null = null;
-  private trimSpeed = 0;
+  private trimTarget = 0;
+  private normalSpeed = 0;
+  private sliding = 0;
   private maxHeight = 0;
   private speedAtTable = 0;
   private totalWind = 0;
@@ -156,6 +164,7 @@ export class Jump {
       error: 0,
       height: 0,
       launch: 0,
+      stumble: 0,
       flight: 0,
       approach: 0,
       landing: 'Równolegle',
@@ -165,11 +174,17 @@ export class Jump {
       contactZ: 0,
     };
   }
-  // One decision for each timing window. The sweet spot is shortly before leaving the lip.
+  // Only the final straight table permits a controlled takeoff.
   press() {
     const f = this.frame;
-    if (f.phase === 'inrun' && this.timed === null && f.s > -35) {
+    if (f.phase === 'inrun' && this.timed === null) {
       this.timed = f.s / Math.max(1, f.speed);
+      if (f.s < -table) {
+        this.early = { distanceToLip: -f.s, speed: f.speed * 3.6 };
+        f.phase = 'stumble';
+        f.landing = 'Upadek';
+        this.normalSpeed = 2.85;
+      }
       return true;
     }
     if (f.phase === 'flight' && f.flight > 0.85 && this.placed === null) {
@@ -187,6 +202,72 @@ export class Jump {
   get takeoffQuality() {
     return this.quality;
   }
+  // Relative travel, independent of the place where the player clicked to jump.
+  leanBy(delta: number) {
+    if (this.frame.phase === 'flight' && !this.landingPressed) {
+      this.trimTarget = clamp(this.trimTarget + delta, -1, 1);
+    }
+  }
+  private stumble(dt: number, g: number) {
+    const f = this.frame;
+    f.stumble += dt;
+    f.launch = clamp(f.stumble / 0.16);
+    const previous = track(f.s);
+    const angle = previous.angle;
+    // Components along and normal to the inrun. The curve rises into the skis.
+    if (f.s < 0) {
+      const curvature = (track(Math.min(-0.0001, f.s + 0.1)).angle - angle) * 10;
+      const load = g * Math.cos(angle) + curvature * f.speed ** 2;
+      const drag = 0.004 * f.speed ** 2;
+      f.speed = Math.max(0, f.speed + (-g * Math.sin(angle) - drag - (f.roll > 0 ? 0.69 * load : 0)) * dt);
+      this.normalSpeed -= load * dt;
+      const s = f.s + f.speed * dt;
+      f.height = Math.max(0, f.height + this.normalSpeed * dt);
+      if (f.height === 0) this.normalSpeed = 0;
+      const p = track(Math.min(s, -0.0001));
+      Object.assign(f, p);
+      f.x -= f.height * Math.sin(p.angle);
+      f.y += f.height * Math.cos(p.angle);
+      if (s >= 0) {
+        // A failed jump near the table can still carry the skier over the lip.
+        this.vx = f.speed * Math.cos(p.angle) - this.normalSpeed * Math.sin(p.angle);
+        this.vy = f.speed * Math.sin(p.angle) + this.normalSpeed * Math.cos(p.angle);
+        f.x += s * Math.cos(p.angle);
+        f.y += s * Math.sin(p.angle);
+        const snow = ground(f.x);
+        f.s = snow.s;
+        f.height = f.y - snow.y;
+        this.sliding = 0;
+      }
+    } else if (f.height > 0) {
+      const resistance = 0.006 * Math.hypot(this.vx + f.head, this.vy);
+      this.vx -= (this.vx + f.head) * resistance * dt;
+      this.vy -= (g + this.vy * resistance) * dt;
+      f.x += this.vx * dt;
+      f.y += this.vy * dt;
+      const snow = ground(f.x);
+      f.speed = Math.hypot(this.vx, this.vy);
+      f.s = snow.s;
+      f.angle = mix(f.angle, Math.atan2(this.vy, this.vx), dt * 4);
+      f.height = Math.max(0, f.y - snow.y);
+      if (!f.height) {
+        Object.assign(f, snow);
+        f.speed = this.vx * Math.cos(snow.angle) + this.vy * Math.sin(snow.angle);
+      }
+    } else {
+      f.speed = Math.max(0, f.speed + (-g * Math.sin(angle) - 9 - 0.003 * f.speed ** 2) * dt);
+      Object.assign(f, track(f.s + f.speed * dt));
+    }
+    if (!f.height) {
+      if (!this.sliding) {
+        f.contact = f.s;
+        f.contactZ = f.z;
+      }
+      this.sliding += dt;
+    }
+    if (f.roll > 0 || !f.height) f.roll += dt;
+    if (this.sliding >= 1.55) f.phase = 'finish';
+  }
   advance(input: number) {
     const f = this.frame,
       dt = step;
@@ -200,6 +281,8 @@ export class Jump {
         f.phase = 'inrun';
         f.speed = 1.65;
       }
+    } else if (f.phase === 'stumble') {
+      this.stumble(dt, g);
     } else if (f.phase === 'inrun') {
       const w = weathers[this.opts.weather]!;
       const curve = (track(Math.min(-0.001, f.s + 0.1)).angle - f.angle) * 10;
@@ -225,18 +308,22 @@ export class Jump {
       f.launch = clamp(f.launch + dt / 0.24);
       const alpha = smooth(f.flight / 0.92);
       if (this.placed !== null) f.approach = smooth((f.time - this.placed) / 0.48);
-      // Pitch inertia and gusts. Positive trim moves the skier forward and lowers incidence.
+      // The best body angle changes with the trajectory and gusts. Filter the
+      // requested position so that even an abrupt mouse movement has inertia.
       const ideal =
-        0.34 * Math.sin(f.flight * 1.35 + 0.4) - 0.14 * Math.sin(f.flight * 2.7) + 0.035 * (f.head - 1);
-      this.trimSpeed += (input * 3.55 - f.trim * 0.77 - this.trimSpeed * 3.08 + f.side * 0.34) * dt;
-      f.trim = clamp(f.trim + this.trimSpeed * dt, -1, 1);
+        0.56 * Math.sin(f.flight * 1.52) -
+        0.14 * Math.sin(f.flight * 3.1) +
+        0.065 * (f.head - 1) +
+        0.11 * f.side;
+      this.leanBy(input * 1.7 * dt);
+      f.trim = mix(f.trim, this.trimTarget, 1 - Math.exp(-dt * 12));
       f.error = f.trim - ideal;
       const airX = this.vx + f.head,
         airY = this.vy;
       const air = Math.hypot(airX, airY);
       const q = (0.5 * this.density * air * air) / 68;
       const deviation = Math.abs(f.error);
-      const efficiency = clamp(1 - 0.55 * deviation ** 1.55, 0.18, 1);
+      const efficiency = clamp(1 - 0.68 * deviation ** 1.55, 0.18, 1);
       const lift =
         q *
         (0.16 + alpha * (0.297 + clamp(f.flight / 4) * 0.162)) *
@@ -290,7 +377,8 @@ export class Jump {
       round = (n: number) => Math.round(n * 10) / 10;
     const meters = Math.round(f.s * 2) / 2;
     const err = Math.abs(this.taken - 0.33);
-    const telemark = err < 0.235 && Math.abs(f.error) < 0.85 && impact < 6.9;
+    const balanced = this.loss / f.flight < 0.3;
+    const telemark = balanced && err < 0.235 && Math.abs(f.error) < 0.85 && impact < 6.9;
     const fall =
       impact > 8.5 ||
       Math.abs(f.error) > 1.02 ||
@@ -321,8 +409,8 @@ export class Jump {
           : this.timed < -0.115
             ? 'Za wcześnie! Poczekaj na zielone pole.'
             : 'Rozpocznij wybicie trochę wcześniej.'
-        : Math.abs(f.error) > 0.8 || this.loss / f.flight > 0.48
-          ? 'Koryguj sylwetkę krótkimi ruchami i trzymaj wskaźnik pośrodku.'
+        : Math.abs(f.error) > 0.8 || !balanced
+          ? 'Do telemarku potrzebujesz równowagi w locie. Koryguj pochylenie tak, by utrzymać znacznik pośrodku.'
           : this.taken < 0
             ? 'Przed kontaktem ze śniegiem wciśnij telemark.'
             : err >= 0.235

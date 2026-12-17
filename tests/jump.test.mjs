@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Jump, defaults, track, ground, step, weathers, rad } from '../src/physics.ts';
 
-function jump({ lead = 0.115, approach = 0.34, trim = () => 0, ...options } = {}) {
+function jump({ lead = 0.115, approach = 0.34, trim = () => 0, mouse = false, ...options } = {}) {
   const jump = new Jump({ ...defaults, ...options });
   const f = jump.frame;
   const phases = new Set();
@@ -15,6 +15,7 @@ function jump({ lead = 0.115, approach = 0.34, trim = () => 0, ...options } = {}
     if (f.phase === 'flight' && !jump.landingPressed && f.estimated < approach) {
       jump.press();
     }
+    if (mouse && f.phase === 'flight' && i % 12 === 0) jump.leanBy(-0.6 * f.error);
     jump.advance(trim(f));
     assert.ok(Number.isFinite(f.x + f.y + f.z + f.speed + f.angle) && f.height >= 0);
   }
@@ -34,20 +35,21 @@ test('Ramp lip, landing profile and arc length use one coordinate system', () =>
 test('Takeoff timing and pitch control affect flight independently', () => {
   const base = jump(),
     missed = jump({ lead: 0 }),
-    early = jump({ lead: 0.47 });
+    early = jump({ lead: 0.24 });
   const ahead = jump({ trim: () => 1 });
   const balanced = jump({ trim: (f) => Math.max(-1, Math.min(1, -f.error * 4)) });
   assert.ok(base.speed > 89 && base.speed < 95);
-  assert.ok(base.meters >= 125 && base.meters <= 140);
-  assert.ok(missed.meters < early.meters && early.meters < base.meters - 25);
+  assert.ok(balanced.meters >= 130 && balanced.meters <= 150);
+  assert.ok(missed.meters < early.meters && early.meters < base.meters - 10);
   assert.ok(ahead.meters < base.meters - 15);
-  assert.ok(balanced.meters > base.meters + 5);
+  assert.ok(balanced.meters > base.meters + 20);
   assert.equal(ahead.landing, 'Upadek');
 });
 
-test('Telemark versus parallel landing and five judges', () => {
-  const r = jump(),
-    parallel = jump({ approach: 0 });
+test('Telemark requires a balanced flight as well as a correctly timed landing', () => {
+  const r = jump({ mouse: true }),
+    parallel = jump({ mouse: true, approach: 0 });
+  assert.equal(jump().landing, 'Równolegle');
   assert.equal(r.landing, 'Telemark');
   assert.equal(parallel.landing, 'Równolegle');
   assert.ok(r.style > parallel.style);
@@ -60,6 +62,62 @@ test('Telemark versus parallel landing and five judges', () => {
       .reduce((a, b) => a + b),
   );
   assert.equal(r.total, Math.round((r.style + r.windPoints + r.gatePoints + r.lengthPoints) * 10) / 10);
+});
+
+test('Early jump leaves the ice, hits the slope and slides without a score, even close to the lip', () => {
+  for (const distance of [92, 81, 60, 44, 35, 29, 17, 12, 8, 6.8]) {
+    const j = new Jump(defaults),
+      f = j.frame;
+    for (let i = 0; i < 1200 && (f.phase !== 'inrun' || f.s < -distance); i++) j.advance(0);
+    assert.ok(j.press());
+    assert.equal(j.press(), false);
+    assert.equal(f.phase, 'stumble');
+    let highest = 0,
+      firstImpact = null;
+    for (let i = 0; i < 1200 && f.phase !== 'finish'; i++) {
+      j.advance(0);
+      assert.ok(Number.isFinite(f.x + f.y + f.speed) && f.height >= 0);
+      highest = Math.max(highest, f.height);
+      if (f.roll > 0 && firstImpact === null) firstImpact = f.s;
+    }
+    assert.ok(highest > 0.15 && firstImpact !== null);
+    if (distance >= 17) assert.ok(firstImpact < 0);
+    assert.ok(f.s > firstImpact);
+    assert.ok(j.early.distanceToLip > 6.5);
+    assert.equal(f.phase, 'finish');
+    assert.equal(f.landing, 'Upadek');
+    assert.equal(j.result, null);
+  }
+});
+
+test('Relative mouse control is inertial and clamped and stops after the landing input', () => {
+  const j = new Jump(defaults),
+    f = j.frame;
+  for (let i = 0; i < 1500 && f.phase !== 'flight'; i++) j.advance(0);
+  assert.equal(f.phase, 'flight');
+  j.leanBy(100);
+  j.advance(0);
+  assert.ok(f.trim > 0 && f.trim < 1);
+  for (let i = 0; i < 60; i++) j.advance(0);
+  assert.ok(f.trim > 0.98 && f.trim <= 1);
+  j.leanBy(-2);
+  for (let i = 0; i < 60; i++) j.advance(0);
+  assert.ok(f.trim < -0.98 && f.trim >= -1);
+  assert.ok(j.press());
+  j.leanBy(2);
+  for (let i = 0; i < 16; i++) j.advance(0);
+  assert.ok(f.trim < -0.98);
+});
+
+test('Continuously correcting the position improves distance and style in changing winds', () => {
+  for (const weather of [0, 1, 2, 3])
+    for (const seed of [0, 0.9, 2, 4, 5.6]) {
+      const opts = { weather, seed, wind: weathers[weather].wind };
+      const idle = jump(opts),
+        controlled = jump({ ...opts, mouse: true });
+      assert.ok(controlled.meters > idle.meters + 5);
+      assert.ok(controlled.style > idle.style);
+    }
 });
 
 test('Headwind helps distance and is offset in scoring, higher gates add speed', () => {

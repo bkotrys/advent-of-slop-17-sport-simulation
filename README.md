@@ -2,7 +2,9 @@
 
 [Zagraj na Wielkiej Krokwi](https://bkotrys.github.io/advent-of-slop-17-sport-simulation/) · [Advent of AI Slop](https://advent-of-slop.quesma.com) · dzień 17, „Sport simulation”.
 
-Wybierz pogodę, wiatr i belkę. Najazd rozpocznie się automatycznie. Spacja w zielonym polu uruchamia wybicie, a tuż nad śniegiem telemark. W locie krótkimi naciśnięciami ← i → lub A i D koryguj pochylenie. Na telefonie służą do tego przyciski na ekranie. W panelu warunków możesz wyłączyć spowolnienie.
+Wybierz pogodę, wiatr i belkę. Najazd rozpocznie się automatycznie. Kliknij lewym przyciskiem myszy na widoku skoczni, gdy znacznik wejdzie w zielone pole. Za wczesne wybicie na rozbiegu powoduje oderwanie nart od toru i upadek.
+
+W locie poruszaj myszą w poziomie bez trzymania przycisku. Ruch w prawo pochyla zawodnika, a w lewo odchyla. Utrzymuj znacznik równowagi pośrodku i kliknij ponownie w zielonym polu telemarku tuż nad śniegiem. Możesz też użyć spacji i strzałek, A i D lub przycisków dotykowych. W panelu warunków możesz wyłączyć spowolnienie.
 
 Klawisz C zmienia kamerę, R powtarza próbę, Esc wstrzymuje grę, M wycisza dźwięk. Po lądowaniu zobaczysz noty i powtórkę. Rekord odległości zapisuje się w przeglądarce.
 
@@ -15,6 +17,6 @@ Klawisz C zmienia kamerę, R powtarza próbę, Esc wstrzymuje grę, M wycisza d�
 
 ## Jak powstała gra
 
-Agent Codex, model GPT-6.3 Astra. Licznik sesji dla dnia 17 do zakończenia lokalnych testów wskazał 12 584 181 tokenów, w tym 12 192 572 z pamięci podręcznej, 339 745 pozostałych tokenów wejściowych i 51 864 wyjściowe. Pomiar poprzedza publikację i nie obejmuje ImageGen.
+Agent Codex, model GPT-6.3 Astra. Licznik sesji dla dnia 17 po testach sterowania myszą wskazał 19 703 189 tokenów, w tym 19 241 392 z pamięci podręcznej, 392 040 pozostałych tokenów wejściowych i 69 757 wyjściowych. Pomiar nie obejmuje ImageGen.
 
 Gra działa w przeglądarce z WebGL 2. Przy lokalnym uruchomieniu użyj Node 26 i pnpm. Polecenia `pnpm install`, `pnpm dev`, `pnpm test` i `pnpm build` instalują zależności, uruchamiają stronę, sprawdzają fizykę i budują wersję do publikacji. [GitHub Actions](./.github/workflows/pages.yml) publikuje zawartość `dist` po wysłaniu zmian na `main`.
